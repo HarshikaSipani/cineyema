@@ -1,0 +1,223 @@
+:root {
+  --cinma-charcoal: #111113;
+  --cinma-burgundy: #6d1528;
+  --cinma-velvet-red: #a52a43;
+  --cinma-gold: #d6b477;
+  --cinma-ivory: #f4efe7;
+  --cinma-muted: #89858a;
+}
+
+.cinma-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: var(--cinma-charcoal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  font-family: "Montserrat", system-ui, -apple-system, sans-serif;
+}
+
+.cinma-stage-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at 50% 48%,
+    rgba(214, 180, 119, 0.24) 0%,
+    rgba(165, 42, 67, 0.14) 28%,
+    rgba(17, 17, 19, 0) 64%
+  );
+  opacity: 0;
+  transform: scale(0.85);
+}
+
+.cinma-center-seam-glow {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 120px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(214, 180, 119, 0.32) 0%,
+    rgba(214, 180, 119, 0.08) 40%,
+    transparent 75%
+  );
+  opacity: 0;
+}
+
+.cinma-curtains {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  pointer-events: none;
+}
+
+.cinma-curtain {
+  position: relative;
+  width: 50.5%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--cinma-burgundy);
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(17, 17, 19, 0.72) 0px,
+    rgba(109, 21, 40, 0.92) 18px,
+    rgba(165, 42, 67, 0.78) 36px,
+    rgba(109, 21, 40, 0.95) 54px,
+    rgba(25, 4, 10, 0.85) 72px
+  );
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.9);
+}
+
+.cinma-curtain--left {
+  transform-origin: left center;
+  margin-right: -0.5%;
+}
+
+.cinma-curtain--right {
+  transform-origin: right center;
+  margin-left: -0.5%;
+}
+
+.cinma-curtain::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent 0px,
+    rgba(17, 17, 19, 0.38) 28px,
+    rgba(214, 180, 119, 0.05) 52px,
+    rgba(17, 17, 19, 0.45) 88px,
+    transparent 116px
+  );
+  mix-blend-mode: multiply;
+}
+
+.cinma-curtain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(17, 17, 19, 0.82) 0%,
+    rgba(17, 17, 19, 0.12) 18%,
+    rgba(17, 17, 19, 0) 50%,
+    rgba(17, 17, 19, 0.25) 82%,
+    rgba(17, 17, 19, 0.88) 100%
+  );
+}
+
+.cinma-curtain--left::after {
+  box-shadow:
+    inset -18px 0 36px rgba(17, 17, 19, 0.78),
+    inset -2px 0 10px rgba(214, 180, 119, 0.12);
+}
+
+.cinma-curtain--right::after {
+  box-shadow:
+    inset 18px 0 36px rgba(17, 17, 19, 0.78),
+    inset 2px 0 10px rgba(214, 180, 119, 0.12);
+}
+
+.cinma-logo-stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
+  opacity: 0;
+  transform: scale(0.95);
+}
+
+.cinma-logo-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 28px rgba(214, 180, 119, 0.16));
+}
+
+.cinma-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: clamp(4px, 1vw, 10px);
+  color: var(--cinma-ivory);
+  font-family: "Cinzel", Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(2.15rem, 6.5vw, 4.75rem);
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.cinma-eye-svg {
+  width: clamp(56px, 9.5vw, 108px);
+  height: auto;
+  display: block;
+}
+
+.cinma-light-sweep {
+  position: absolute;
+  top: -35%;
+  bottom: -35%;
+  left: -30%;
+  width: 55%;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(244, 239, 231, 0.28) 0%,
+    rgba(214, 180, 119, 0.22) 32%,
+    rgba(214, 180, 119, 0) 70%
+  );
+  mix-blend-mode: screen;
+  opacity: 0;
+  transform: skewX(-18deg);
+}
+
+.cinma-tagline {
+  margin-top: clamp(16px, 3vh, 26px);
+  font-size: clamp(0.68rem, 1.4vw, 0.88rem);
+  font-weight: 600;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  text-transform: uppercase;
+  color: var(--cinma-gold);
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.cinma-skip-btn {
+  position: fixed;
+  right: clamp(16px, 3vw, 32px);
+  bottom: clamp(16px, 3vh, 28px);
+  z-index: 10;
+  background: rgba(17, 17, 19, 0.65);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(214, 180, 119, 0.28);
+  border-radius: 999px;
+  padding: 8px 16px;
+  color: var(--cinma-ivory);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.cinma-skip-btn:hover {
+  color: var(--cinma-gold);
+  border-color: var(--cinma-gold);
+  background: rgba(109, 21, 40, 0.35);
+}

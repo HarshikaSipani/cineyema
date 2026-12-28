@@ -1,0 +1,1 @@
+{"root":["./vite.config.ts","./server/index.ts","./shared/companionsync.test.ts","./shared/companionsync.ts","./shared/hall.ts","./shared/rating.test.ts","./shared/rating.ts"],"version":"5.8.3"}

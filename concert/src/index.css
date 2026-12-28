@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Instrument Serif", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-sans);
+    background-color: #08070b;
+    color: #f5efe6;
+  }
+}
+
+/* Refined dark theatre scrollbars */
+.theatre-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.theatre-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.theatre-scroll::-webkit-scrollbar-thumb {
+  background: rgba(232, 184, 107, 0.2);
+  border-radius: 999px;
+}
+.theatre-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(232, 184, 107, 0.4);
+}
+
+.seat-view-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 56%,
+    rgba(6, 5, 10, 0.55) 100%
+  );
+}

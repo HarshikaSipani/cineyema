@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: #09070a;
+    color: #faf3ec;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #f5b942;
+    outline-offset: 2px;
+  }
+}
+
+/* Custom slim scrollbar for dark cinema UI */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #120d13;
+}
+::-webkit-scrollbar-thumb {
+  background: #3a2430;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #5c3648;
+}
