@@ -1132,6 +1132,468 @@ app.post("/api/agent", async (req, res) => {
   });
 });
 
+// ------------------------------------------------------------
+// GRAND CONCERT ARENA API (from concert/data/arena-seats.json)
+// ------------------------------------------------------------
+
+interface ConcertSeatRecord {
+  id: string;
+  row: string;
+  number: number;
+  x: number;
+  z: number;
+  price: number;
+  available: boolean;
+  viewingAngle: number;
+  distanceFromScreen: number;
+  soundScore: number;
+  stepsRequired: number;
+  nearExit: boolean;
+  nearAisle: boolean;
+  wheelchairSpace: boolean;
+  companionSeat: boolean;
+  captionVisibility: number;
+  temperatureScore: number;
+  rating: number;
+  sectionId: string;
+  sectionName: string;
+  acoustics: {
+    directDelayMs: number;
+    lrDelayDiffMs: number;
+    stereoPan: number;
+    directGainDb: number;
+    bassGainDb: number;
+    lowPassHz: number;
+    reverbWetMix: number;
+  };
+}
+
+interface ConcertHoldRecord {
+  holdId: string;
+  sessionId: string;
+  seatIds: string[];
+  fanpitId?: "vip-fanpit" | "arr-fanpit";
+  quantity?: number;
+  total: number;
+  label: string;
+  expiresAt: number;
+}
+
+const concertDataPath = path.resolve(__dirname, "../concert/data/arena-seats.json");
+const concertRaw = fs.existsSync(concertDataPath)
+  ? JSON.parse(fs.readFileSync(concertDataPath, "utf8"))
+  : { seats: [], fanpits: [] };
+
+const concertSeats: ConcertSeatRecord[] = concertRaw.seats ?? [];
+const concertSeatMap = new Map<string, ConcertSeatRecord>(
+  concertSeats.map((s) => [s.id, s])
+);
+const concertBooked = new Set<string>(
+  concertSeats.filter((s) => !s.available).map((s) => s.id)
+);
+const concertHolds = new Map<string, ConcertHoldRecord>();
+
+function pruneConcertHolds(now = Date.now()) {
+  for (const [id, h] of concertHolds.entries()) {
+    if (h.expiresAt <= now) concertHolds.delete(id);
+  }
+}
+
+app.get("/api/concert/state", (_req, res) => {
+  pruneConcertHolds();
+  const heldIds: string[] = [];
+  for (const h of concertHolds.values()) {
+    heldIds.push(...h.seatIds);
+  }
+  res.json({
+    totalSeats: concertSeats.length,
+    availableCount: concertSeats.length - concertBooked.size - heldIds.length,
+    bookedCount: concertBooked.size,
+    heldSeatIds: heldIds,
+    fanpits: concertRaw.fanpits ?? [],
+    serverTime: Date.now(),
+  });
+});
+
+app.get("/api/concert/seat/:id", (req, res) => {
+  pruneConcertHolds();
+  const seat = concertSeatMap.get(req.params.id.toUpperCase());
+  if (!seat) {
+    res.status(404).json({ error: `Concert seat ${req.params.id} not found.` });
+    return;
+  }
+  let isHeld = false;
+  for (const h of concertHolds.values()) {
+    if (h.seatIds.includes(seat.id)) isHeld = true;
+  }
+  res.json({
+    ...seat,
+    available: !concertBooked.has(seat.id) && !isHeld,
+  });
+});
+
+app.post("/api/concert/recommend", (req, res) => {
+  pruneConcertHolds();
+  const mode = typeof req.body?.mode === "string" ? req.body.mode : "best_sound";
+  const maxPrice = typeof req.body?.maxPrice === "number" ? req.body.maxPrice : null;
+
+  const heldSet = new Set<string>();
+  for (const h of concertHolds.values()) {
+    for (const id of h.seatIds) heldSet.add(id);
+  }
+
+  let pool = concertSeats.filter((s) => !concertBooked.has(s.id) && !heldSet.has(s.id));
+  if (maxPrice !== null) {
+    pool = pool.filter((s) => s.price <= maxPrice);
+  }
+  if (mode === "wheelchair") {
+    pool = pool.filter((s) => s.wheelchairSpace);
+  }
+
+  pool.sort((a, b) => {
+    switch (mode) {
+      case "best_sound":
+        return b.soundScore - a.soundScore || b.rating - a.rating;
+      case "best_view":
+        return a.viewingAngle - b.viewingAngle || b.rating - a.rating;
+      case "cheapest":
+        return a.price - b.price || b.rating - a.rating;
+      case "wheelchair":
+        return b.rating - a.rating || b.soundScore - a.soundScore;
+      default:
+        return b.rating - a.rating;
+    }
+  });
+
+  res.json({ seats: pool.slice(0, 5) });
+});
+
+app.post("/api/concert/hold", (req, res) => {
+  pruneConcertHolds();
+  const sessionId = String(req.body?.sessionId || "");
+  if (!sessionId) {
+    res.status(400).json({ error: "Missing sessionId." });
+    return;
+  }
+
+  const fanpitId = req.body?.fanpitId as "vip-fanpit" | "arr-fanpit" | undefined;
+  if (fanpitId === "vip-fanpit" || fanpitId === "arr-fanpit") {
+    const qty = Math.max(1, Math.min(6, Number(req.body?.quantity || 1)));
+    const unitPrice = fanpitId === "vip-fanpit" ? 1200 : 850;
+    const hold: ConcertHoldRecord = {
+      holdId: `chold_${crypto.randomBytes(5).toString("hex")}`,
+      sessionId,
+      seatIds: [],
+      fanpitId,
+      quantity: qty,
+      total: unitPrice * qty,
+      label: `${fanpitId === "vip-fanpit" ? "VIP Fanpit" : "ARR Fanpit"} × ${qty}`,
+      expiresAt: Date.now() + HOLD_SECONDS * 1000,
+    };
+    concertHolds.set(hold.holdId, hold);
+    res.json(hold);
+    return;
+  }
+
+  const seatIds: string[] = Array.isArray(req.body?.seatIds) ? req.body.seatIds : [];
+  if (seatIds.length === 0 || seatIds.length > 6) {
+    res.status(400).json({ error: "Provide 1–6 concert seat IDs." });
+    return;
+  }
+
+  let total = 0;
+  for (const id of seatIds) {
+    const seat = concertSeatMap.get(id);
+    if (!seat) {
+      res.status(400).json({ error: `Unknown concert seat ${id}.` });
+      return;
+    }
+    if (concertBooked.has(id)) {
+      res.status(409).json({ error: `Seat ${id} is already booked.` });
+      return;
+    }
+    for (const h of concertHolds.values()) {
+      if (h.sessionId !== sessionId && h.seatIds.includes(id)) {
+        res.status(409).json({ error: `Seat ${id} is currently held.` });
+        return;
+      }
+    }
+    total += seat.price;
+  }
+
+  const hold: ConcertHoldRecord = {
+    holdId: `chold_${crypto.randomBytes(5).toString("hex")}`,
+    sessionId,
+    seatIds,
+    total,
+    label: `Seat ${seatIds.join(", ")}`,
+    expiresAt: Date.now() + HOLD_SECONDS * 1000,
+  };
+  concertHolds.set(hold.holdId, hold);
+  res.json(hold);
+});
+
+app.post("/api/concert/confirm", (req, res) => {
+  pruneConcertHolds();
+  const holdId = String(req.body?.holdId || "");
+  const sessionId = String(req.body?.sessionId || "");
+  const hold = concertHolds.get(holdId);
+  if (!hold || hold.sessionId !== sessionId) {
+    res.status(410).json({ error: "Concert seat hold expired." });
+    return;
+  }
+  for (const id of hold.seatIds) concertBooked.add(id);
+  concertHolds.delete(holdId);
+  res.json({
+    bookingId: `CONCERT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+    label: hold.label,
+    seatIds: hold.seatIds,
+    total: hold.total,
+  });
+});
+
+const ConcertGeminiSchema = z.object({
+  intent: z.enum(["find", "book", "unclear"]),
+  language: z.enum(["en", "hi", "hinglish"]),
+  mode: z.enum(["best_sound", "best_view", "cheapest", "best_captions", "wheelchair", "near_exit", "near_aisle", "step_free", "vip", "match"]),
+  sectionId: z.string().nullable(),
+  fanpitId: z.enum(["vip-fanpit", "arr-fanpit"]).nullable(),
+  targetSeatId: z.string().nullable(),
+  maxPrice: z.number().positive().nullable(),
+  question: z.string().nullable(),
+});
+
+const CONCERT_SYSTEM_PROMPT = `You are the language understanding layer for the Cin-eye-ma Grand Concert Arena (1,340 seats + VIP Fanpit & ARR Fanpit).
+Return ONLY valid JSON matching the schema.
+
+Sections: "vip-deck", "vip-lounge", "vip-family", "platinum", "stand-e", "stand-a-right", "stand-a-left", "stand-d", "stand-c", "stand-b".
+Standing Fanpits: "vip-fanpit" (₹1200, closest to stage/B-stage, wheelchair accessible), "arr-fanpit" (₹850, 99% sound).
+
+Rules:
+- Detect language: "en", "hi", or "hinglish".
+- If user asks for "vip fanpit" or "standing front" -> fanpitId="vip-fanpit".
+- If user asks for "arr fanpit" or "standing" -> fanpitId="arr-fanpit".
+- If user names a specific seat ID like "VD-A4" or "PL-C11" or "C-J2" -> targetSeatId="VD-A4" (uppercase).
+- If user mentions a section (vip deck, platinum, vip lounge, vip family, stand c, stand b, stand d, stand e, stand a) -> set sectionId.
+- Mode mapping:
+  - best sound / audio / acoustic / bass -> "best_sound"
+  - best view / front / center / stage view -> "best_view"
+  - cheapest / budget / affordable / sasta -> "cheapest"
+  - captions / subtitles / deaf -> "best_captions"
+  - wheelchair / companion -> "wheelchair"
+  - near exit / quick exit / bathroom -> "near_exit"
+  - aisle -> "near_aisle"
+  - step free / no steps / knee pain / elderly -> "step_free"
+  - vip / luxury / comfort -> "vip"
+  - otherwise "match"
+- If user says "book", "hold", "yes", "confirm" -> intent="book".`;
+
+app.post("/api/concert/agent", async (req, res) => {
+  pruneConcertHolds();
+  const message = String(req.body?.message || "").trim();
+  const sessionId = String(req.body?.sessionId || "guest");
+  const activeSeatId = typeof req.body?.activeSeatId === "string" ? req.body.activeSeatId : null;
+
+  if (!message || message.length > 500) {
+    res.status(400).json({ error: "Message must be 1–500 characters." });
+    return;
+  }
+  if (!isGeminiConfigured()) {
+    res.status(503).json({ error: "GEMINI_NOT_CONFIGURED", message: "Set GEMINI_API_KEY in .env." });
+    return;
+  }
+
+  try {
+    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!.trim() });
+    const response = await Promise.race([
+      ai.models.generateContent({
+        model: process.env.GEMINI_MODEL!.trim(),
+        contents: `Active seat: ${activeSeatId ?? "none"}\nUser message: """${message}"""`,
+        config: {
+          systemInstruction: CONCERT_SYSTEM_PROMPT,
+          temperature: 0,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              intent: { type: Type.STRING, enum: ["find", "book", "unclear"] },
+              language: { type: Type.STRING, enum: ["en", "hi", "hinglish"] },
+              mode: {
+                type: Type.STRING,
+                enum: [
+                  "best_sound",
+                  "best_view",
+                  "cheapest",
+                  "best_captions",
+                  "wheelchair",
+                  "near_exit",
+                  "near_aisle",
+                  "step_free",
+                  "vip",
+                  "match",
+                ],
+              },
+              sectionId: { type: Type.STRING, nullable: true },
+              fanpitId: { type: Type.STRING, nullable: true },
+              targetSeatId: { type: Type.STRING, nullable: true },
+              maxPrice: { type: Type.NUMBER, nullable: true },
+              question: { type: Type.STRING, nullable: true },
+            },
+            required: [
+              "intent",
+              "language",
+              "mode",
+              "sectionId",
+              "fanpitId",
+              "targetSeatId",
+              "maxPrice",
+              "question",
+            ],
+          },
+        },
+      }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("TIMEOUT")), 15000)),
+    ]);
+
+    const raw = JSON.parse(response.text?.trim() ?? "{}");
+    const cleanNull = (v: unknown) =>
+      v === undefined || v === null || v === "null" || v === "" ? null : v;
+    const parsed = ConcertGeminiSchema.parse({
+      intent: raw.intent === "book" || raw.intent === "unclear" ? raw.intent : "find",
+      language: raw.language === "hi" || raw.language === "hinglish" ? raw.language : "en",
+      mode: raw.mode || "match",
+      sectionId: cleanNull(raw.sectionId),
+      fanpitId:
+        raw.fanpitId === "vip-fanpit" || raw.fanpitId === "arr-fanpit"
+          ? raw.fanpitId
+          : null,
+      targetSeatId:
+        typeof cleanNull(raw.targetSeatId) === "string"
+          ? String(cleanNull(raw.targetSeatId)).toUpperCase()
+          : null,
+      maxPrice: typeof raw.maxPrice === "number" && raw.maxPrice > 0 ? raw.maxPrice : null,
+      question: cleanNull(raw.question),
+    });
+
+    if (parsed.intent === "unclear") {
+      res.json({
+        intent: "unclear",
+        reply: parsed.question || "Tell me what kind of concert seat or fanpit you want—for example best sound, VIP Deck, wheelchair space, or cheapest seat.",
+      });
+      return;
+    }
+
+    // Fanpit request
+    if (parsed.fanpitId) {
+      const fpPrice = parsed.fanpitId === "vip-fanpit" ? 1200 : 850;
+      const fpName = parsed.fanpitId === "vip-fanpit" ? "VIP Fanpit" : "ARR Fanpit";
+      const fpSound = parsed.fanpitId === "vip-fanpit" ? "85%" : "99%";
+      res.json({
+        intent: "find",
+        fanpitId: parsed.fanpitId,
+        reply: `${fpName} (open standing zone) is available at ₹${fpPrice} with ${fpSound} acoustic score. Moving you into the fanpit view now.`,
+      });
+      return;
+    }
+
+    // Direct seat lookup
+    if (parsed.targetSeatId) {
+      const s = concertSeatMap.get(parsed.targetSeatId);
+      if (!s) {
+        res.json({ intent: "find", reply: `Seat ${parsed.targetSeatId} was not found in the arena.` });
+        return;
+      }
+      const isTaken = concertBooked.has(s.id);
+      res.json({
+        intent: "find",
+        focusSeatId: s.id,
+        seat: s,
+        reply: isTaken
+          ? `Seat ${s.id} (${s.sectionName}) is already booked, but here is the view from there.`
+          : `Seat ${s.id} in ${s.sectionName} is free at ₹${s.price}. Sound ${s.soundScore}%, viewing angle ${s.viewingAngle}°, rated ${s.rating} ★.`,
+      });
+      return;
+    }
+
+    // Book active seat
+    if (parsed.intent === "book" && activeSeatId) {
+      const s = concertSeatMap.get(activeSeatId);
+      if (s && !concertBooked.has(s.id)) {
+        concertBooked.add(s.id);
+        const bookingId = `CONCERT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+        res.json({
+          intent: "book",
+          focusSeatId: s.id,
+          bookingId,
+          reply: `Booked ${s.sectionName} seat ${s.id} (${bookingId}) for ₹${s.price}.`,
+        });
+        return;
+      }
+    }
+
+    // Ranked seat search
+    const heldSet = new Set<string>();
+    for (const h of concertHolds.values()) {
+      if (h.sessionId !== sessionId) h.seatIds.forEach((id) => heldSet.add(id));
+    }
+
+    let pool = concertSeats.filter((s) => !concertBooked.has(s.id) && !heldSet.has(s.id));
+    if (parsed.sectionId) {
+      const secPool = pool.filter((s) => s.sectionId === parsed.sectionId);
+      if (secPool.length > 0) pool = secPool;
+    }
+    if (parsed.maxPrice !== null) {
+      const budgetPool = pool.filter((s) => s.price <= parsed.maxPrice!);
+      if (budgetPool.length === 0) {
+        const cheapest = pool.reduce((a, b) => (a.price < b.price ? a : b));
+        res.json({
+          intent: "find",
+          reply: `No concert seats under ₹${parsed.maxPrice}. The cheapest available seat is ${cheapest.id} (${cheapest.sectionName}) at ₹${cheapest.price}.`,
+          focusSeatId: cheapest.id,
+          seat: cheapest,
+        });
+        return;
+      }
+      pool = budgetPool;
+    }
+    if (parsed.mode === "wheelchair") pool = pool.filter((s) => s.wheelchairSpace);
+    if (parsed.mode === "step_free") pool = pool.filter((s) => s.stepsRequired === 0);
+    if (parsed.mode === "near_exit") pool = pool.filter((s) => s.nearExit);
+    if (parsed.mode === "near_aisle") pool = pool.filter((s) => s.nearAisle);
+    if (parsed.mode === "vip") pool = pool.filter((s) => s.sectionId.startsWith("vip"));
+
+    pool.sort((a, b) => {
+      switch (parsed.mode) {
+        case "best_sound":
+          return b.soundScore - a.soundScore || b.rating - a.rating;
+        case "best_view":
+          return a.viewingAngle - b.viewingAngle || b.rating - a.rating;
+        case "cheapest":
+          return a.price - b.price || b.rating - a.rating;
+        case "best_captions":
+          return b.captionVisibility - a.captionVisibility || b.rating - a.rating;
+        default:
+          return b.rating - a.rating || b.soundScore - a.soundScore;
+      }
+    });
+
+    const top = pool[0];
+    if (!top) {
+      res.json({ intent: "find", reply: "No matching concert seats are currently available." });
+      return;
+    }
+
+    res.json({
+      intent: "find",
+      focusSeatId: top.id,
+      seat: top,
+      reply: `${top.sectionName} seat ${top.id} is free at ₹${top.price}. Rated ${top.rating} ★, Sound ${top.soundScore}%, View angle ${top.viewingAngle}°, Captions ${top.captionVisibility}%. Moving you into the seat now.`,
+    });
+  } catch {
+    res.status(503).json({ error: "GEMINI_BUSY", message: "The assistant is busy. Try again or pick a seat below." });
+  }
+});
+
 // Serve built frontend in production
 const distDir = path.resolve(__dirname, "../dist");
 if (fs.existsSync(distDir)) {

@@ -16,7 +16,7 @@ import {
 } from "../shared/rating.ts";
 import type { CompanionArrangement } from "../shared/companionSync.ts";
 
-export type AppPage = "landing" | "hall";
+export type AppPage = "landing" | "hall" | "concert";
 export type ExploreTab = "3d" | "listen" | "read";
 export type CameraMode = "orbit" | "seat" | "walk";
 export type VoiceState = "idle" | "listening" | "thinking" | "done";

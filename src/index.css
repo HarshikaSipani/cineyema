@@ -32,3 +32,11 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #5c3648;
 }
+
+.seat-view-vignette {
+  background: radial-gradient(
+    ellipse at center,
+    transparent 56%,
+    rgba(6, 5, 10, 0.55) 100%
+  );
+}

@@ -19,7 +19,7 @@ export function ShowPicker() {
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div>
           <p className="text-xs uppercase tracking-wider text-[#d9a882]">Now Showing</p>
-          <h2 className="text-lg font-semibold text-[#faf3ec]">Raat Ki Rail</h2>
+          <h2 className="text-lg font-semibold text-[#faf3ec]">Jailer 2</h2>
         </div>
         <div className="flex gap-2" role="group" aria-label="Show times">
           {SHOWS.map((s) => {

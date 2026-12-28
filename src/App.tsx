@@ -28,6 +28,7 @@ import { Listen } from "./components/Listen.tsx";
 import { Read } from "./components/Read.tsx";
 import { Feedback } from "./components/Feedback.tsx";
 import { CineverseTheatre } from "./three/CineverseTheatre.tsx";
+import { ConcertExperience } from "./components/ConcertExperience.tsx";
 
 interface SpeechRecognitionResultLike {
   isFinal: boolean;
@@ -382,6 +383,10 @@ export default function App() {
     return { lastUserMsg: u, lastReply: a };
   }, [messages]);
 
+  if (page === "concert") {
+    return <ConcertExperience />;
+  }
+
   if (page === "landing") {
     return (
       <>
@@ -429,7 +434,7 @@ export default function App() {
             <Logo className="text-lg" />
           </button>
           <span className="text-xs text-[#e5c7b0] border-l border-[#ffd6aa]/20 pl-3">
-            Raat Ki Rail • {show}
+            Jailer 2 • {show}
           </span>
         </div>
 
@@ -484,10 +489,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Active hold countdown pill (only appears when holding seats) */}
-      <div className="fixed top-20 left-1/2 -translate-x-1/2 z-20 w-full max-w-md px-3">
-        <HoldBar />
-      </div>
+      {/* Active hold countdown pill & Checkout / Digital Ticket modals */}
+      <HoldBar />
 
       {/* Clean floating bottom bar (live speech-to-text + seat info + search input) */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 w-[calc(100vw-24px)] max-w-2xl space-y-2">

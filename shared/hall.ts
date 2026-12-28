@@ -113,13 +113,13 @@ export const TALL_VISITORS = new Set<string>(["C5", "E7", "F9", "I13"]);
 export const SHOWS: readonly ShowInfo[] = [
   {
     time: "4:00 pm",
-    movie: "Raat Ki Rail",
+    movie: "Jailer 2",
     audioDescription: false,
     captions: true,
   },
   {
     time: "7:00 pm",
-    movie: "Raat Ki Rail",
+    movie: "Jailer 2",
     audioDescription: true,
     captions: true,
   },

@@ -52,6 +52,13 @@ export function Landing() {
             >
               Explore Theatre
             </button>
+            <button
+              type="button"
+              onClick={() => setPage("concert", false)}
+              className="hover:text-[#D6B477] transition-colors cursor-pointer"
+            >
+              Concert Arena
+            </button>
             <a href="#accessibility" className="hover:text-[#F4EFE7] transition-colors">
               Accessibility
             </a>
@@ -83,7 +90,7 @@ export function Landing() {
             Explore every seat before you book, in the way that works for you.
           </p>
 
-          <div className="flex items-center justify-center pt-4">
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-4">
             <button
               type="button"
               onClick={() => setPage("hall", false)}
@@ -92,6 +99,14 @@ export function Landing() {
               Explore Theatre
               <ArrowUpRight className="w-5 h-5 text-[#D6B477]" aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              onClick={() => setPage("concert", false)}
+              className="min-h-[64px] px-10 rounded-none bg-[#18161B] hover:bg-[#241E28] border border-[#D6B477]/45 text-[#D6B477] hover:text-[#F4EFE7] font-semibold text-base uppercase tracking-[0.16em] inline-flex items-center gap-2.5 transition-all cursor-pointer"
+            >
+              Concert Arena
+              <ArrowUpRight className="w-5 h-5" aria-hidden="true" />
+            </button>
           </div>
         </section>
 
@@ -99,7 +114,7 @@ export function Landing() {
         <section className="w-full max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 pb-20">
           <div className="rounded-none bg-[#17161A] text-[#F4EFE7] p-8 sm:p-12 lg:p-14 border border-[#6D1528]/60 shadow-[0_24px_64px_rgba(0,0,0,0.55)] overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-4 text-xs uppercase tracking-[0.2em] text-[#89858A] pb-6 border-b border-[#27242A]">
-              <span className="text-[#D6B477]">Now Showing • Raat Ki Rail</span>
+              <span className="text-[#D6B477]">Now Showing • Jailer 2</span>
               <span>4:00 pm (Captions) • 7:00 pm (Audio Description + Captions)</span>
             </div>
 

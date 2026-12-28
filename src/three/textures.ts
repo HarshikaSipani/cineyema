@@ -237,7 +237,7 @@ export function drawNightTrainFrame(
   ctx.fillStyle = "rgba(255, 236, 210, 0.65)";
   ctx.font = "600 18px system-ui, sans-serif";
   ctx.textAlign = "left";
-  ctx.fillText("RAAT KI RAIL", 24, 34);
+  ctx.fillText("JAILER 2", 24, 34);
 
   // Sample subtitle at bottom
   if (showSubtitles) {
