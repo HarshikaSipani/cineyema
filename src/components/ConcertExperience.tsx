@@ -460,30 +460,28 @@ export function ConcertExperience() {
         </button>
       </div>
 
-      {/* Bottom-Right Seat-Specific Simulated Acoustic Preview & A/B Compare */}
+      {/* Compact Bottom-Right Seat-Specific Simulated Acoustic Preview & A/B Compare */}
       {audioPanelOpen && currentDsp && (
         <div
           role="region"
           aria-label="Seat acoustic preview controls"
-          className="fixed bottom-4 right-4 z-40 w-[440px] max-w-[calc(100vw-32px)] bg-[#111113]/95 backdrop-blur-xl border border-[#D6B477]/45 p-4 space-y-3 shadow-2xl"
+          className="fixed bottom-4 right-4 z-40 w-[268px] max-w-[calc(100vw-24px)] bg-[#111113]/95 backdrop-blur-xl border border-[#D6B477]/45 p-3 space-y-2 shadow-2xl"
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-[10px] uppercase tracking-[0.2em] text-[#D6B477] font-semibold">
-                Simulated Spatial Acoustic Preview
+            <div className="min-w-0">
+              <p className="text-[9px] uppercase tracking-[0.18em] text-[#D6B477] font-semibold">
+                Acoustic Preview
               </p>
-              <div className="text-sm font-bold text-[#F4EFE7]">
-                {activeAcousticLabel} •{" "}
-                <span className="text-[#D6B477]">Acoustic {activeSoundScore}%</span> • Visual{" "}
-                {activeVisualRating.toFixed(1)} ★
+              <div className="text-xs font-bold text-[#F4EFE7] truncate">
+                {activeAcousticLabel} • <span className="text-[#D6B477]">{activeSoundScore}%</span>
               </div>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 shrink-0">
               {audioOn && (
                 <button
                   type="button"
                   onClick={toggleAudio}
-                  className="px-2.5 py-1 bg-[#241822] border border-white/15 text-[11px] text-[#F4EFE7] cursor-pointer"
+                  className="px-2 py-0.5 bg-[#241822] border border-white/15 text-[10px] text-[#F4EFE7] cursor-pointer"
                 >
                   Stop
                 </button>
@@ -496,45 +494,32 @@ export function ConcertExperience() {
                   setAudioPanelOpen(false);
                 }}
                 aria-label="Close acoustic preview"
-                className="p-1 text-[#89858A] hover:text-[#F4EFE7] cursor-pointer"
+                className="p-0.5 text-[#89858A] hover:text-[#F4EFE7] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-2.5 border-t border-white/10 pt-3">
+          <div className="space-y-1.5 border-t border-white/10 pt-2">
             <button
               type="button"
               onClick={() => playDspSlot("current")}
-              className={`text-left p-3 border transition-colors cursor-pointer space-y-1.5 ${
+              className={`w-full text-left p-2 border transition-colors cursor-pointer space-y-1 ${
                 audioOn && playingSlot === "current"
                   ? "bg-[#2b1520] border-[#D6B477]"
                   : "bg-[#18161B] hover:bg-[#221b24] border-white/15"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] uppercase tracking-wider text-[#D6B477] font-semibold">
-                  Seat A (Current)
-                </span>
-                <span className="text-xs font-bold text-[#F4EFE7]">
-                  {activeSoundScore}% Sound
-                </span>
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-bold text-[#F4EFE7] truncate">A: {activeAcousticLabel}</span>
+                <span className="text-[#D6B477] font-semibold shrink-0">{activeSoundScore}%</span>
               </div>
-              <div className="text-sm font-bold text-[#F4EFE7] truncate">
-                {activeAcousticLabel}
+              <div className="h-1 w-full bg-[#2a252e]">
+                <div className="h-full bg-[#D6B477]" style={{ width: `${activeSoundScore}%` }} />
               </div>
-              <div className="text-[11px] text-[#cbbdc5]">
-                {describeAcoustics(currentDsp)}
-              </div>
-              <div className="h-1.5 w-full bg-[#2a252e]">
-                <div
-                  className="h-full bg-[#D6B477]"
-                  style={{ width: `${activeSoundScore}%` }}
-                />
-              </div>
-              <div className="text-[11px] font-semibold text-[#D6B477] pt-0.5">
-                {audioOn && playingSlot === "current" ? "● Listening to Seat A" : "▶ Listen to Seat A"}
+              <div className="text-[10px] text-[#cbbdc5] truncate">
+                {audioOn && playingSlot === "current" ? "● Listening" : "▶ Play A"} • {describeAcoustics(currentDsp)}
               </div>
             </button>
 
@@ -542,58 +527,40 @@ export function ConcertExperience() {
               <button
                 type="button"
                 onClick={() => playDspSlot("pinned")}
-                className={`text-left p-3 border transition-colors cursor-pointer space-y-1.5 ${
+                className={`w-full text-left p-2 border transition-colors cursor-pointer space-y-1 ${
                   audioOn && playingSlot === "pinned"
                     ? "bg-[#2b1520] border-[#D6B477]"
                     : "bg-[#18161B] hover:bg-[#221b24] border-white/15"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] uppercase tracking-wider text-[#D6B477] font-semibold">
-                    Seat B (Compare)
-                  </span>
-                  <span className="text-xs font-bold text-[#F4EFE7]">
-                    {pinnedSeat.soundScore}% Sound
-                  </span>
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-[#F4EFE7] truncate">B: {pinnedSeat.label}</span>
+                  <span className="text-[#D6B477] font-semibold shrink-0">{pinnedSeat.soundScore}%</span>
                 </div>
-                <div className="text-sm font-bold text-[#F4EFE7] truncate">
-                  {pinnedSeat.label}
+                <div className="h-1 w-full bg-[#2a252e]">
+                  <div className="h-full bg-[#A52A43]" style={{ width: `${pinnedSeat.soundScore}%` }} />
                 </div>
-                <div className="text-[11px] text-[#cbbdc5]">
-                  {describeAcoustics(pinnedSeat.dsp)}
-                </div>
-                <div className="h-1.5 w-full bg-[#2a252e]">
-                  <div
-                    className="h-full bg-[#A52A43]"
-                    style={{ width: `${pinnedSeat.soundScore}%` }}
-                  />
-                </div>
-                <div className="text-[11px] font-semibold text-[#D6B477] pt-0.5">
-                  {audioOn && playingSlot === "pinned" ? "● Listening to Seat B" : "▶ Listen to Seat B"}
+                <div className="text-[10px] text-[#cbbdc5] truncate">
+                  {audioOn && playingSlot === "pinned" ? "● Listening" : "▶ Play B"} • {describeAcoustics(pinnedSeat.dsp)}
                 </div>
               </button>
             ) : (
-              <div className="p-3 border border-dashed border-[#D6B477]/35 bg-[#161419] flex flex-col justify-between gap-2">
-                <span className="text-xs text-[#cbbdc5]">
-                  Compare this seat&apos;s sound side-by-side with another section.
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={quickCompareContrast}
-                    className="min-h-[32px] px-2.5 bg-[#6D1528] hover:bg-[#A52A43] text-[11px] font-semibold text-[#F4EFE7] inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <ArrowLeftRight className="w-3 h-3 text-[#D6B477]" aria-hidden="true" />
-                    {activeSoundScore < 75 ? "Compare vs VIP Deck" : "Compare vs Rear Bowl"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={pinCurrentForCompare}
-                    className="min-h-[32px] px-2.5 bg-[#1f1a24] hover:bg-[#2d2434] border border-white/15 text-[11px] text-[#e8d6c9] cursor-pointer"
-                  >
-                    Pin current
-                  </button>
-                </div>
+              <div className="flex gap-1.5 pt-0.5">
+                <button
+                  type="button"
+                  onClick={quickCompareContrast}
+                  className="flex-1 min-h-[30px] px-2 bg-[#6D1528] hover:bg-[#A52A43] text-[10px] font-semibold text-[#F4EFE7] inline-flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-3 h-3 text-[#D6B477]" aria-hidden="true" />
+                  {activeSoundScore < 75 ? "vs VIP Deck" : "vs Rear Bowl"}
+                </button>
+                <button
+                  type="button"
+                  onClick={pinCurrentForCompare}
+                  className="min-h-[30px] px-2 bg-[#1f1a24] hover:bg-[#2d2434] border border-white/15 text-[10px] text-[#e8d6c9] cursor-pointer"
+                >
+                  Pin
+                </button>
               </div>
             )}
           </div>
