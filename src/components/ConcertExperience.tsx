@@ -10,6 +10,8 @@ import {
   Headphones,
   ArrowLeftRight,
   X,
+  Clock,
+  Download,
 } from "lucide-react";
 import { Scene as ConcertScene } from "../../concert/src/three/Scene";
 import { ViewportHUD } from "../../concert/src/components/ViewportHUD";
@@ -81,6 +83,66 @@ const FANPIT_DSP: Record<"vip-fanpit" | "arr-fanpit", ConcertAcousticsDSP> = {
   },
 };
 
+function formatMMSS(ms: number): string {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function ConcertBarcode({ code }: { code: string }) {
+  const bars = useMemo(() => {
+    let seed = 42;
+    for (let i = 0; i < code.length; i++) {
+      seed = (seed * 31 + code.charCodeAt(i)) % 100000;
+    }
+    const list: Array<{ x: number; w: number }> = [];
+    let x = 2;
+    for (let i = 0; i < 42; i++) {
+      seed = (seed * 16807) % 2147483647;
+      const w = (seed % 3) + 1;
+      const gap = ((seed >> 2) % 2) + 1.4;
+      if (x + w < 176) list.push({ x, w });
+      x += w + gap;
+    }
+    return list;
+  }, [code]);
+
+  return (
+    <svg viewBox="0 0 180 42" className="w-full max-w-[200px] h-10" aria-label={`Barcode for ${code}`}>
+      {bars.map((b, i) => (
+        <rect key={i} x={b.x} y={0} width={b.w} height={42} fill="#141414" />
+      ))}
+    </svg>
+  );
+}
+
+interface ConcertHoldState {
+  holdId: string;
+  label: string;
+  seatIds: string[];
+  sectionName: string;
+  row: string;
+  seatNums: string;
+  net: number;
+  tax: number;
+  grandTotal: number;
+  expiresAt: number;
+}
+
+interface ConcertTicketState {
+  bookingId: string;
+  label: string;
+  sectionName: string;
+  row: string;
+  seatNums: string;
+  net: number;
+  tax: number;
+  grandTotal: number;
+  ownerName: string;
+  ownerPhone: string;
+}
+
 export function ConcertExperience() {
   const setPage = useStore((s) => s.setPage);
   const sessionId = useStore((s) => s.sessionId);
@@ -114,6 +176,36 @@ export function ConcertExperience() {
   const [agentReply, setAgentReply] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [bookingBusy, setBookingBusy] = useState(false);
+  const [concertHold, setConcertHold] = useState<ConcertHoldState | null>(null);
+  const [concertTicket, setConcertTicket] = useState<ConcertTicketState | null>(null);
+  const [viewerName, setViewerName] = useState("");
+  const [viewerPhone, setViewerPhone] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [remainingMs, setRemainingMs] = useState(0);
+
+  const todayFormatted = useMemo(() => {
+    const d = new Date();
+    const day = d.toLocaleDateString("en-US", { weekday: "long" }).toUpperCase();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    const yyyy = d.getFullYear();
+    return { full: `${day}, ${mm}/${dd}/${yyyy}`, short: `${mm}/${dd}/${yyyy}` };
+  }, []);
+
+  useEffect(() => {
+    if (!concertHold) {
+      setRemainingMs(0);
+      return;
+    }
+    const tick = () => {
+      const rem = Math.max(0, concertHold.expiresAt - Date.now());
+      setRemainingMs(rem);
+      if (rem <= 0) setConcertHold(null);
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [concertHold]);
 
   const audioRef = useRef<ConcertAudioEngine | null>(null);
   const recRef = useRef<SpeechRecognitionLike | null>(null);
@@ -384,6 +476,7 @@ export function ConcertExperience() {
 
   const handleBookActive = async () => {
     setBookingBusy(true);
+    setFormError(null);
     try {
       const payload =
         mode === "fanpit"
@@ -400,20 +493,124 @@ export function ConcertExperience() {
         setAgentReply(hData.error || "Could not hold seat.");
         return;
       }
-      const cRes = await fetch("/api/concert/confirm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId, holdId: hData.holdId }),
+
+      const net = Number(hData.total || 0);
+      const tax = Math.round(net * 0.12);
+      setConcertHold({
+        holdId: hData.holdId,
+        label: hData.label,
+        seatIds: hData.seatIds ?? [],
+        sectionName:
+          mode === "fanpit"
+            ? activeFanpitId === "vip-fanpit"
+              ? "VIP FANPIT"
+              : "ARR FANPIT"
+            : seatData?.sectionName ?? "GRAND ARENA",
+        row: mode === "fanpit" ? "PIT" : seatData?.row ?? "-",
+        seatNums:
+          mode === "fanpit"
+            ? "STANDING"
+            : seatData
+            ? String(seatData.number)
+            : activeSeatId,
+        net,
+        tax,
+        grandTotal: net + tax,
+        expiresAt: Number(hData.expiresAt || Date.now() + 600_000),
       });
-      const cData = await cRes.json();
-      if (!cRes.ok) {
-        setAgentReply(cData.error || "Could not confirm booking.");
-      } else {
-        setAgentReply(`Confirmed ${cData.label} (${cData.bookingId}) • ₹${cData.total}`);
-      }
     } finally {
       setBookingBusy(false);
     }
+  };
+
+  const handleConfirmConcertBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!concertHold) return;
+    const nameTrim = viewerName.trim();
+    const phoneTrim = viewerPhone.trim();
+    if (!nameTrim) {
+      setFormError("Please enter your full name.");
+      return;
+    }
+    if (!/^[0-9+\-\s()]{7,18}$/.test(phoneTrim)) {
+      setFormError("Please enter a valid phone number.");
+      return;
+    }
+    setFormError(null);
+    setBookingBusy(true);
+    try {
+      const cRes = await fetch("/api/concert/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId, holdId: concertHold.holdId }),
+      });
+      const cData = await cRes.json();
+      if (!cRes.ok) {
+        setFormError(cData.error || "Could not confirm booking.");
+        return;
+      }
+      setConcertTicket({
+        bookingId: cData.bookingId,
+        label: concertHold.label,
+        sectionName: concertHold.sectionName,
+        row: concertHold.row,
+        seatNums: concertHold.seatNums,
+        net: concertHold.net,
+        tax: concertHold.tax,
+        grandTotal: concertHold.grandTotal,
+        ownerName: nameTrim,
+        ownerPhone: phoneTrim,
+      });
+      setConcertHold(null);
+    } finally {
+      setBookingBusy(false);
+    }
+  };
+
+  const handleDownloadConcertTicket = () => {
+    if (!concertTicket) return;
+    const html = `<!doctype html>
+<html><head><meta charset="utf-8"><title>CinEyeMa Concert Ticket ${concertTicket.bookingId}</title>
+<style>
+  body{margin:0;padding:40px;background:#111113;display:flex;justify-content:center;font-family:'Courier New',monospace;color:#141414}
+  .ticket{display:flex;background:#faf7f0;border:3px solid #141414;max-width:760px;width:100%}
+  .main{flex:1;padding:20px 22px;border-right:2px dashed #6D1528}
+  .stub{width:200px;padding:18px 16px;display:flex;flex-direction:column;justify-content:space-between}
+  .title{font-size:24px;font-weight:900;letter-spacing:3px;text-align:center;border-bottom:2px dashed #141414;padding-bottom:10px;margin-bottom:14px}
+  .bottom{margin-top:16px;padding-top:10px;border-top:2px dashed #141414;display:flex;justify-content:space-between;align-items:center;font-weight:700}
+  .box{background:#141414;color:#faf7f0;padding:3px 10px}
+  .row{display:flex;justify-content:space-between;font-size:12px;margin:4px 0}
+</style></head>
+<body><div class="ticket">
+  <div class="main">
+    <div class="title">GRAND CONCERT LIVE</div>
+    <div><strong>${todayFormatted.full}</strong> • 7:00 PM</div>
+    <div>CIN-EYE-MA GRAND CONCERT ARENA (${concertTicket.sectionName})</div>
+    <div style="margin-top:10px;font-size:12px">TICKET OWNER: ${concertTicket.ownerName.toUpperCase()}</div>
+    <div style="font-size:12px">PHONE: ${concertTicket.ownerPhone}</div>
+    <div style="font-size:12px">TICKET NO: ${concertTicket.bookingId}</div>
+    <div class="bottom">
+      <span>ROW <span class="box">${concertTicket.row}</span></span>
+      <span>SEAT <span class="box">${concertTicket.seatNums}</span></span>
+      <span class="box">ADMIT ONE</span>
+    </div>
+  </div>
+  <div class="stub">
+    <div>
+      <div class="row"><span>NET:</span><span>Rs ${concertTicket.net}</span></div>
+      <div class="row"><span>TAX (12%):</span><span>Rs ${concertTicket.tax}</span></div>
+      <div class="row" style="border-top:1px solid #141414;padding-top:4px;font-weight:900"><span>TOTAL:</span><span>Rs ${concertTicket.grandTotal}</span></div>
+    </div>
+    <div style="text-align:center"><div class="box">ARENA</div><div style="font-size:48px;font-weight:900">1</div></div>
+  </div>
+</div></body></html>`;
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `cineyema-concert-${concertTicket.bookingId}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -744,6 +941,283 @@ export function ConcertExperience() {
           </button>
         </form>
       </div>
+
+      {/* Concert Hold & Bill Checkout Modal (Same as Cinema) */}
+      {concertHold && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="concert-checkout-title"
+        >
+          <div className="w-full max-w-lg bg-[#111113] border border-[#D6B477]/50 text-[#F4EFE7] p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#27242A] pb-4">
+              <div>
+                <p className="text-xs uppercase tracking-[0.2em] text-[#D6B477]">
+                  Seat Hold Active • Billing Summary
+                </p>
+                <h2 id="concert-checkout-title" className="text-xl font-bold mt-0.5">
+                  Grand Concert Live • 7:00 pm
+                </h2>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1b171d] border border-[#D6B477]/40 font-mono text-sm font-semibold text-[#D6B477]">
+                  <Clock className="w-4 h-4" aria-hidden="true" />
+                  {formatMMSS(remainingMs)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setConcertHold(null)}
+                  aria-label="Close checkout"
+                  className="min-h-[38px] min-w-[38px] border border-[#2f2a33] hover:bg-[#1e1a21] inline-flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-[#17161A] border border-[#2b262f] p-4 space-y-2 text-sm font-mono">
+              <div className="flex justify-between">
+                <span className="text-[#89858A]">SELECTION</span>
+                <strong className="text-[#F4EFE7]">{concertHold.label}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#89858A]">SECTION</span>
+                <span>{concertHold.sectionName}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#89858A]">NET SUBTOTAL</span>
+                <span>Rs {concertHold.net.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#89858A]">GST / TAX (12%)</span>
+                <span>Rs {concertHold.tax.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between border-t border-[#D6B477]/30 pt-2.5 text-base">
+                <span className="text-[#D6B477] font-bold">GRAND TOTAL</span>
+                <strong className="text-[#D6B477]">Rs {concertHold.grandTotal.toFixed(2)}</strong>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmConcertBooking} className="space-y-3">
+              <div className="grid sm:grid-cols-2 gap-3">
+                <label className="block text-xs text-[#e8d6c9] space-y-1">
+                  <span>Full Name *</span>
+                  <input
+                    type="text"
+                    required
+                    maxLength={60}
+                    value={viewerName}
+                    onChange={(e) => {
+                      setFormError(null);
+                      setViewerName(e.target.value);
+                    }}
+                    placeholder="Enter your name"
+                    className="w-full min-h-[42px] bg-[#17161A] border border-[#D6B477]/35 px-3 text-sm text-[#F4EFE7] placeholder:text-[#6e6a70]"
+                  />
+                </label>
+                <label className="block text-xs text-[#e8d6c9] space-y-1">
+                  <span>Phone Number *</span>
+                  <input
+                    type="tel"
+                    required
+                    maxLength={18}
+                    value={viewerPhone}
+                    onChange={(e) => {
+                      setFormError(null);
+                      setViewerPhone(e.target.value);
+                    }}
+                    placeholder="e.g. +91 98765 43210"
+                    className="w-full min-h-[42px] bg-[#17161A] border border-[#D6B477]/35 px-3 text-sm text-[#F4EFE7] placeholder:text-[#6e6a70]"
+                  />
+                </label>
+              </div>
+
+              {formError && (
+                <p role="alert" className="text-xs text-[#fca5a5]">
+                  {formError}
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={bookingBusy || remainingMs <= 0}
+                  className="min-h-[48px] flex-1 px-5 bg-[#6D1528] hover:bg-[#A52A43] border border-[#D6B477]/50 text-[#F4EFE7] font-semibold text-sm uppercase tracking-wider disabled:opacity-40 cursor-pointer"
+                >
+                  {bookingBusy ? "Generating Ticket…" : "Confirm & Generate Ticket"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConcertHold(null)}
+                  className="min-h-[48px] px-5 bg-[#19171c] hover:bg-[#25212a] border border-[#3a333d] text-sm text-[#F4EFE7] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Retro Classic Concert Ticket Modal (Same Template as Cinema) */}
+      {concertTicket && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="concert-ticket-title"
+        >
+          <div className="w-full max-w-3xl space-y-4">
+            <div className="relative bg-[#faf7f0] text-[#141414] border-4 border-[#141414] shadow-[0_24px_70px_rgba(0,0,0,0.75)] font-mono flex flex-col md:flex-row overflow-hidden">
+              <div className="relative flex-1 p-5 sm:p-6 border-b-2 md:border-b-0 md:border-r-2 border-dashed border-[#6D1528]/50">
+                <div className="border-2 border-[#141414] p-4 space-y-3 relative">
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none select-none absolute inset-0 flex items-center justify-center opacity-[0.07] -rotate-6"
+                  >
+                    <span className="text-6xl font-black tracking-[0.2em] text-[#6D1528]">
+                      CONCERT
+                    </span>
+                  </div>
+
+                  <div className="border-b-2 border-dashed border-[#141414] pb-2.5 text-center relative z-10">
+                    <h2
+                      id="concert-ticket-title"
+                      className="text-2xl sm:text-3xl font-black tracking-[0.16em] uppercase text-[#141414]"
+                    >
+                      GRAND CONCERT LIVE
+                    </h2>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 gap-4 pt-1 relative z-10 text-xs sm:text-sm">
+                    <div className="space-y-1">
+                      <p className="font-bold tracking-wide">{todayFormatted.full}</p>
+                      <p className="font-bold text-base">7:00 PM</p>
+                      <p className="font-semibold text-[#333] uppercase">
+                        {concertTicket.sectionName}
+                      </p>
+
+                      <div className="pt-3 text-[11px] space-y-0.5 text-[#2a2a2a]">
+                        <p>
+                          TICKET OWNER:{" "}
+                          <strong className="uppercase">{concertTicket.ownerName}</strong>
+                        </p>
+                        <p>
+                          PHONE: <strong>{concertTicket.ownerPhone}</strong>
+                        </p>
+                        <p>
+                          TICKET NO: <strong>{concertTicket.bookingId}</strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col items-start sm:items-end justify-between gap-2">
+                      <div className="text-right">
+                        <span className="font-bold text-xs tracking-wider">LIVE ARENA</span>
+                        <p className="text-[11px] mt-2 text-[#333]">
+                          MESSAGE: ENJOY THE SHOW!
+                        </p>
+                      </div>
+                      <div className="w-full flex flex-col items-start sm:items-end">
+                        <ConcertBarcode code={concertTicket.bookingId} />
+                        <span className="text-[10px] tracking-[0.22em] font-bold mt-1">
+                          *IT&apos;S CONCERT TIME*
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="border-t-2 border-dashed border-[#141414] pt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm font-bold relative z-10">
+                    <div className="flex items-center gap-2">
+                      <span>ROW</span>
+                      <span className="bg-[#141414] text-[#faf7f0] px-2.5 py-0.5">
+                        {concertTicket.row}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span>SEAT</span>
+                      <span className="bg-[#141414] text-[#faf7f0] px-2.5 py-0.5">
+                        {concertTicket.seatNums}
+                      </span>
+                    </div>
+                    <span className="bg-[#141414] text-[#faf7f0] px-3 py-0.5 tracking-widest">
+                      ADMIT ONE
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div
+                aria-hidden="true"
+                className="hidden md:flex items-center justify-center w-6 bg-[#faf7f0] text-[#A52A43]/45 text-[10px] font-black tracking-[0.35em] select-none"
+                style={{ writingMode: "vertical-rl" }}
+              >
+                CONCERT CONCERT CONCERT
+              </div>
+
+              <div className="md:w-52 p-5 flex flex-col justify-between gap-4 bg-[#faf7f0]">
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between text-[10px] text-[#555] pb-1 border-b border-[#141414]/20">
+                    <span>{concertTicket.bookingId}</span>
+                    <span>{todayFormatted.short}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>NET:</span>
+                    <span>Rs {concertTicket.net.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>TAX:</span>
+                    <span>Rs {concertTicket.tax.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between font-black text-sm pt-1.5 border-t border-[#141414]">
+                    <span>TOTAL:</span>
+                    <span>Rs {concertTicket.grandTotal.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                <div className="text-center pt-2">
+                  <span className="inline-block bg-[#141414] text-[#faf7f0] px-3 py-0.5 text-xs font-bold tracking-[0.28em]">
+                    ARENA
+                  </span>
+                  <div className="text-6xl font-black leading-none mt-1 text-[#141414]">
+                    1
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={handleDownloadConcertTicket}
+                className="min-h-[46px] px-6 bg-[#D6B477] hover:bg-[#F4EFE7] text-[#111113] font-bold text-xs uppercase tracking-wider inline-flex items-center gap-2 cursor-pointer"
+              >
+                <Download className="w-4 h-4" aria-hidden="true" />
+                Download Ticket
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConcertTicket(null);
+                  resetOrbitView();
+                }}
+                className="min-h-[46px] px-5 bg-[#18161B] hover:bg-[#25212a] border border-[#D6B477]/45 text-[#F4EFE7] font-semibold text-xs uppercase tracking-wider cursor-pointer"
+              >
+                Book Another Seat
+              </button>
+              <button
+                type="button"
+                onClick={() => setConcertTicket(null)}
+                className="min-h-[46px] px-4 bg-[#111113] hover:bg-[#241e26] border border-white/20 text-xs text-[#F4EFE7] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
